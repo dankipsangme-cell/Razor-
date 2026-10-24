@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<meta name="theme-color" content="#050608"/>
+<title>Find Banks, SACCOs &amp; M-PESA Agents | Razor Chart</title>
+<meta name="description" content="Find real banks, SACCOs and M-PESA agents near you across Kenya to fund your Razor Chart account."/>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --gold:#D4A017;--gold-l:#F5C842;--gold-d:#8a6510;
+  --black:#050608;--card:#111420;--card2:#161924;
+  --border:rgba(212,160,23,.18);--border2:rgba(255,255,255,.07);
+  --text:#e8e4d8;--muted:#8b92a0;--muted2:#4a4f60;
+  --blue:#4A9EFF;--green:#1FD67A;
+}
+html,body{height:100%}
+body{font-family:'Syne',sans-serif;background:var(--black);color:var(--text);display:flex;flex-direction:column;overflow:hidden}
+
+/* NAV */
+.nav{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:rgba(5,6,8,.95);border-bottom:1px solid var(--border2);flex-shrink:0;z-index:20}
+.nav-logo{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--text);font-weight:800;font-size:.98rem}
+.nav-gem{width:26px;height:26px;background:linear-gradient(135deg,var(--gold-d),var(--gold-l));clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.nav-gem svg{width:12px;height:12px;fill:#000}
+.nav-logo span{color:var(--gold)}
+.nav-back{font-size:.78rem;color:var(--muted);text-decoration:none;font-weight:600;padding:7px 14px;border:1px solid var(--border2);border-radius:9px;transition:border-color .15s,color .15s}
+.nav-back:hover{border-color:var(--border);color:var(--gold)}
+
+/* DISCLAIMER BANNER */
+.disclaimer{background:rgba(74,158,255,.07);border-bottom:1px solid rgba(74,158,255,.18);padding:9px 18px;font-size:.72rem;color:var(--muted);line-height:1.6;flex-shrink:0}
+.disclaimer strong{color:var(--text)}
+
+/* CONTROLS */
+.controls{display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--border2);flex-shrink:0;flex-wrap:wrap}
+.town-select{background:rgba(255,255,255,.04);border:1px solid var(--border2);border-radius:9px;padding:8px 12px;color:var(--text);font-family:'Syne',sans-serif;font-size:.8rem;font-weight:700;cursor:pointer}
+.town-select:focus{outline:none;border-color:var(--gold)}
+.filter-chip{display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:20px;border:1px solid var(--border2);background:rgba(255,255,255,.03);font-size:.74rem;font-weight:700;cursor:pointer;transition:all .15s;color:var(--muted);user-select:none}
+.filter-chip .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.filter-chip.active{color:var(--text);border-color:currentColor}
+.filter-chip[data-cat="bank"].active{border-color:var(--blue);color:var(--blue)}
+.filter-chip[data-cat="sacco"].active{border-color:var(--gold);color:var(--gold)}
+.filter-chip[data-cat="mpesa"].active{border-color:var(--green);color:var(--green)}
+.count-pill{margin-left:auto;font-size:.65rem;font-family:'Space Mono',monospace;color:var(--muted2);white-space:nowrap}
+
+/* MAP */
+#map{flex:1;min-height:0;background:#0a0c10}
+.leaflet-popup-content-wrapper{background:var(--card);color:var(--text);border-radius:12px;border:1px solid var(--border2);box-shadow:0 12px 32px rgba(0,0,0,.6)}
+.leaflet-popup-tip{background:var(--card)}
+.leaflet-popup-close-button{color:var(--muted)!important}
+.pop-cat{display:inline-block;font-size:.58rem;font-family:'Space Mono',monospace;font-weight:700;padding:2px 8px;border-radius:5px;margin-bottom:6px;letter-spacing:.3px}
+.pop-cat.bank{background:rgba(74,158,255,.12);color:var(--blue)}
+.pop-cat.sacco{background:rgba(212,160,23,.12);color:var(--gold)}
+.pop-cat.mpesa{background:rgba(31,214,122,.12);color:var(--green)}
+.pop-name{font-size:.88rem;font-weight:800;margin-bottom:4px;line-height:1.3}
+.pop-addr{font-size:.74rem;color:var(--muted);line-height:1.5;margin-bottom:8px}
+.pop-meta{display:flex;align-items:center;gap:10px;font-size:.68rem;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:10px}
+.pop-dir{display:inline-flex;align-items:center;gap:5px;font-size:.74rem;font-weight:700;color:#000;background:linear-gradient(135deg,var(--gold-d),var(--gold));padding:7px 13px;border-radius:8px;text-decoration:none}
+
+.custom-pin{border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:26px;height:26px;display:flex;align-items:center;justify-content:center;border:2px solid rgba(5,6,8,.9);box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.custom-pin span{transform:rotate(45deg);font-size:11px}
+.custom-pin.bank{background:var(--blue)}
+.custom-pin.sacco{background:var(--gold)}
+.custom-pin.mpesa{background:var(--green)}
+
+/* LEGEND */
+.legend{position:absolute;bottom:14px;left:14px;z-index:15;background:rgba(5,6,8,.9);backdrop-filter:blur(8px);border:1px solid var(--border2);border-radius:12px;padding:10px 14px;font-size:.68rem;font-family:'Space Mono',monospace;display:flex;flex-direction:column;gap:5px}
+.legend-row{display:flex;align-items:center;gap:7px}
+.legend-dot{width:9px;height:9px;border-radius:50%}
+
+/* TOWN STATS (shown over map, top-right) */
+.town-stats{position:absolute;top:14px;right:14px;z-index:15;background:rgba(5,6,8,.9);backdrop-filter:blur(8px);border:1px solid var(--border2);border-radius:12px;padding:10px 14px;font-size:.66rem;font-family:'Space Mono',monospace;color:var(--muted);min-width:150px}
+.town-stats-title{color:var(--text);font-weight:700;margin-bottom:6px;font-size:.72rem}
+.map-wrap{position:relative;flex:1;min-height:0}
+
+@media(max-width:560px){
+  .disclaimer{font-size:.68rem}
+  .controls{gap:6px}
+  .filter-chip{padding:6px 10px;font-size:.68rem}
+  .town-select{font-size:.76rem;padding:7px 10px}
+  .count-pill{width:100%;margin-left:0;order:10;text-align:center;padding-top:2px}
+  .town-stats{top:10px;right:10px;padding:8px 11px;min-width:120px}
+  .legend{bottom:10px;left:10px;padding:8px 11px}
+}
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <a class="nav-logo" href="portal.html">
+    <div class="nav-gem"><svg viewBox="0 0 24 24"><path d="M2 20l10-16 10 16H2z"/></svg></div>
+    <div><span>Razor</span>Chart</div>
+  </a>
+  <a class="nav-back" href="index.html">← Back to Dashboard</a>
+</nav>
+
+<div class="disclaimer">
+  <strong>Find where to fund your account.</strong> These are independent banks, SACCOs and M-PESA agents — not Razor Chart branches or partners. Use them to deposit cash toward your own M-PESA, then fund Razor Chart via Paystack in the app.
+</div>
+
+<div class="controls">
+  <select class="town-select" id="town-select" onchange="flyToTown(this.value)">
+    <option value="all">All Towns</option>
+    <option value="Nairobi">Nairobi</option>
+    <option value="Mombasa">Mombasa</option>
+    <option value="Kisumu">Kisumu</option>
+    <option value="Nakuru">Nakuru</option>
+    <option value="Eldoret">Eldoret</option>
+    <option value="Thika">Thika</option>
+  </select>
+  <div class="filter-chip active" data-cat="bank" onclick="toggleCat('bank', this)"><span class="dot" style="background:#4A9EFF"></span>Banks</div>
+  <div class="filter-chip active" data-cat="sacco" onclick="toggleCat('sacco', this)"><span class="dot" style="background:#D4A017"></span>SACCOs</div>
+  <div class="filter-chip active" data-cat="mpesa" onclick="toggleCat('mpesa', this)"><span class="dot" style="background:#1FD67A"></span>M-PESA Agents</div>
+  <div class="count-pill" id="count-pill">— locations</div>
+</div>
+
+<div class="map-wrap">
+  <div id="map"></div>
+  <div class="legend">
+    <div class="legend-row"><span class="legend-dot" style="background:#4A9EFF"></span>Bank</div>
+    <div class="legend-row"><span class="legend-dot" style="background:#D4A017"></span>SACCO</div>
+    <div class="legend-row"><span class="legend-dot" style="background:#1FD67A"></span>M-PESA Agent</div>
+  </div>
+  <div class="town-stats" id="town-stats">
+    <div class="town-stats-title">All Towns</div>
+    <div id="town-stats-body">Loading…</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ══════════════════════════════════════════════════════════════
+// REAL LOCATION DATA — sourced from Google Places, Oct 2026
+// Independent institutions. Not Razor Chart branches.
+// ══════════════════════════════════════════════════════════════
+const LOCATIONS = [
+// ── NAIROBI ──
+{n:"Bank of Baroda Nairobi Main Branch",c:"bank",t:"Nairobi",lat:-1.2820447,lng:36.8176567,a:"29 Koinange St, Nairobi",p:"+254 20 2226416",r:3.9},
+{n:"Bank of Africa Kenya Ltd",c:"bank",t:"Nairobi",lat:-1.2874349,lng:36.8244578,a:"13 Taifa Rd, Nairobi",p:"+254 20 3275000",r:4.2},
+{n:"Co-op Bank - Co-op House Branch",c:"bank",t:"Nairobi",lat:-1.2895673,lng:36.8265095,a:"Co-op House, Nairobi",p:"+254 20 3276000",r:3.9},
+{n:"Standard Chartered Bank - Head Office",c:"bank",t:"Nairobi",lat:-1.2717991,lng:36.8095271,a:"48 Westlands Rd, Nairobi",p:"+254 20 3291245",r:4.1},
+{n:"Citibank N.A. Kenya",c:"bank",t:"Nairobi",lat:-1.2971671,lng:36.8182104,a:"Upper Hill, Nairobi",p:"+254 20 2754000",r:4.0},
+{n:"National Bank - Head Office",c:"bank",t:"Nairobi",lat:-1.288559,lng:36.825533,a:"Harambee Ave, Nairobi",p:"+254 20 2828000",r:3.8},
+{n:"Harambee SACCO Society Limited",c:"sacco",t:"Nairobi",lat:-1.2922385,lng:36.8206195,a:"Harambee Sacco Street, Nairobi",p:"+254 709 943000",r:3.9},
+{n:"Stima Sacco CBD Kimathi Branch",c:"sacco",t:"Nairobi",lat:-1.2834019,lng:36.8224993,a:"Victor House, Kimathi St, Nairobi",p:"+254 703 024908",r:3.5},
+{n:"Jamii Sacco",c:"sacco",t:"Nairobi",lat:-1.3100093,lng:36.8340337,a:"Mukenia Rd, South B, Nairobi",p:"+254 723 284796",r:3.8},
+{n:"Fortune Sacco Nairobi Branch",c:"sacco",t:"Nairobi",lat:-1.2844977,lng:36.8302563,a:"Junction of River Rd & Ronald Ngala St",p:"+254 793 282201",r:4.2},
+{n:"Finnlemm Sacco Society Limited",c:"sacco",t:"Nairobi",lat:-1.2772667,lng:36.7851545,a:"Nairobi",p:"+254 713 129950",r:4.4},
+{n:"M-Pesa Safaricom Centre",c:"mpesa",t:"Nairobi",lat:-1.28736,lng:36.826086,a:"Shankardass House, Nairobi CBD",p:"+254 20 4272100",r:4.1},
+{n:"M-Pesa Family Bank",c:"mpesa",t:"Nairobi",lat:-1.2866158,lng:36.82655,a:"KTDA Plaza, Tom Mboya St, Nairobi",p:"+254 20 4272100",r:4.7},
+{n:"M-Pesa Gemkat Agencies Ltd",c:"mpesa",t:"Nairobi",lat:-1.2696238,lng:36.8316557,a:"Murang'a Rd, Nairobi",p:"+254 722 432255",r:5.0},
+{n:"M-Pesa Whiscom Agency Ltd",c:"mpesa",t:"Nairobi",lat:-1.2908428,lng:36.8242943,a:"Haileselasie Ave, Nairobi",p:null,r:null},
+{n:"JENCOS M-PESA Shop",c:"mpesa",t:"Nairobi",lat:-1.2459897,lng:36.8923058,a:"Muthenya Rd, Ngomongo Village",p:null,r:5.0},
+// ── MOMBASA ──
+{n:"Stanbic Bank - Digo Road",c:"bank",t:"Mombasa",lat:-4.062592,lng:39.671671,a:"Digo Rd, Mombasa",p:"+254 41 2123000",r:3.9},
+{n:"Standard Chartered Bank Treasury Square",c:"bank",t:"Mombasa",lat:-4.062506,lng:39.677504,a:"Treasury Square, Nkurumah Rd",p:"+254 20 3293900",r:3.5},
+{n:"Equity Bank Mombasa Moi Avenue",c:"bank",t:"Mombasa",lat:-4.0611558,lng:39.6640998,a:"Moi Ave, Mombasa",p:"+254 20 2250058",r:3.9},
+{n:"SBM Bank Jubilee Mombasa Branch",c:"bank",t:"Mombasa",lat:-4.0612552,lng:39.6645022,a:"Jubilee Insurance Bldg, Moi Ave",p:"+254 709 800000",r:4.4},
+{n:"National Bank - Nkrumah Branch",c:"bank",t:"Mombasa",lat:-4.0630131,lng:39.673429,a:"Nkurumah Rd, Mombasa",p:"+254 20 2111703",r:3.4},
+{n:"Bandari Sacco Society Ltd",c:"sacco",t:"Mombasa",lat:-4.0594934,lng:39.6497849,a:"Bandari Sacco Plaza, Moi Ave",p:"+254 41 2316685",r:4.2},
+{n:"Ports Sacco",c:"sacco",t:"Mombasa",lat:-4.0600657,lng:39.6580594,a:"Mwakilingo St, Mombasa",p:"+254 111 173000",r:4.4},
+{n:"Kenya Police Sacco - Mombasa",c:"sacco",t:"Mombasa",lat:-4.0629289,lng:39.675149,a:"Tononoka, Nkuruma Rd",p:"+254 709 825505",r:3.7},
+{n:"Mafanikio Sacco Society",c:"sacco",t:"Mombasa",lat:-4.0491098,lng:39.6650173,a:"Mvita Rd, Mombasa",p:"+254 733 402011",r:4.9},
+{n:"Percific Waves M-Pesa & KCB Agent",c:"mpesa",t:"Mombasa",lat:-4.0278768,lng:39.6311858,a:"Magongo Rd, Mombasa",p:null,r:5.0},
+{n:"Door Step M-Pesa Agent",c:"mpesa",t:"Mombasa",lat:-4.0369747,lng:39.6240967,a:"Mombasa",p:null,r:null},
+{n:"M-Pesa Nexic Company Ltd",c:"mpesa",t:"Mombasa",lat:-3.9652421,lng:39.5489236,a:"Road A109, Mazeras",p:"+254 20 4272100",r:4.0},
+// ── KISUMU ──
+{n:"Stanbic Bank - Kisumu",c:"bank",t:"Kisumu",lat:-0.1016517,lng:34.7521378,a:"Angawa Ave, Kisumu",p:"+254 57 2020560",r:4.2},
+{n:"Kenya Commercial Bank - Kisumu",c:"bank",t:"Kisumu",lat:-0.1056897,lng:34.7536075,a:"KCB Building, Kisumu",p:null,r:4.0},
+{n:"Standard Chartered Bank - Kisumu City",c:"bank",t:"Kisumu",lat:-0.106027,lng:34.752994,a:"Tuffoam Mall, Kisumu Market",p:"+254 57 2022178",r:4.2},
+{n:"Family Bank - Kisumu",c:"bank",t:"Kisumu",lat:-0.104879,lng:34.7530963,a:"Reliance Bldg, Oginga Odinga Rd",p:"+254 57 2026211",r:4.2},
+{n:"Keystone DT Sacco Society",c:"sacco",t:"Kisumu",lat:-0.1055199,lng:34.7526523,a:"Re-Insurance Plaza, Bank St",p:"+254 57 2024767",r:5.0},
+{n:"Stima Sacco - Kisumu Branch",c:"sacco",t:"Kisumu",lat:-0.1071475,lng:34.7520356,a:"Got Huma Rd, Kisumu",p:"+254 703 024508",r:4.7},
+{n:"Mwalimu National SACCO - Kisumu",c:"sacco",t:"Kisumu",lat:-0.1051750,lng:34.752859,a:"Kenya Reinsurance Plaza",p:"+254 57 2020943",r:3.8},
+{n:"Lake National (LN) Sacco",c:"sacco",t:"Kisumu",lat:-0.1043616,lng:34.7521425,a:"Oginga Odinga St, Kisumu",p:"+254 796 101010",r:5.0},
+{n:"M-Pesa Berricom",c:"mpesa",t:"Kisumu",lat:-0.1050240,lng:34.6264126,a:"Obambo Market, near Kisumu",p:"+254 720 981992",r:5.0},
+{n:"M-Pesa Agent - Pollyview",c:"mpesa",t:"Kisumu",lat:-0.1001801,lng:34.7700087,a:"Pollyview, Kisumu",p:"+254 721 615665",r:null},
+// ── NAKURU ──
+{n:"Postbank Nakuru Branch",c:"bank",t:"Nakuru",lat:-0.2849855,lng:36.0693043,a:"Kenyatta Ave, Nakuru",p:"+254 51 2215165",r:3.6},
+{n:"Stanbic Bank - Nakuru",c:"bank",t:"Nakuru",lat:-0.2845319,lng:36.0705373,a:"Kenyatta Ave, Nakuru",p:"+254 51 2215305",r:4.1},
+{n:"Equity Bank - Nakuru",c:"bank",t:"Nakuru",lat:-0.2830937,lng:36.0741855,a:"Gate House, Kenyatta Ln",p:null,r:3.8},
+{n:"I&M Bank - Nakuru",c:"bank",t:"Nakuru",lat:-0.286183,lng:36.065258,a:"Kenyatta Ave, Nakuru",p:"+254 719 088018",r:3.7},
+{n:"Tower Sacco Society - Nakuru",c:"sacco",t:"Nakuru",lat:-0.2834609,lng:36.0738865,a:"Mburu Gichua Rd, Nakuru",p:"+254 792 333111",r:3.6},
+{n:"Stima Sacco Society - Nakuru",c:"sacco",t:"Nakuru",lat:-0.2850625,lng:36.0683125,a:"Meems Building, Kenyatta Ave",p:null,r:4.2},
+{n:"Vision Afrika Sacco Ltd",c:"sacco",t:"Nakuru",lat:-0.2862401,lng:36.0648215,a:"Kenyatta Ave, Nakuru",p:"+254 716 291514",r:4.1},
+{n:"M-Pesa Agent - Nakuru CBD",c:"mpesa",t:"Nakuru",lat:-0.287191,lng:36.0685028,a:"Nakuru CBD",p:null,r:4.0},
+{n:"M-Pesa Katimok Enterprises",c:"mpesa",t:"Nakuru",lat:-0.2828486,lng:36.0748316,a:"Mburu Gichua Rd, Nakuru",p:"+254 20 4272100",r:null},
+// ── ELDORET ──
+{n:"Standard Chartered Bank - Eldoret",c:"bank",t:"Eldoret",lat:0.5176663,lng:35.275516,a:"Kenyatta Ave, Eldoret",p:"+254 53 2063825",r:3.9},
+{n:"Stanbic Bank - Eldoret",c:"bank",t:"Eldoret",lat:0.5174581,lng:35.2778813,a:"Zion Mall, Uganda Rd",p:"+254 732 113000",r:4.6},
+{n:"KCB - Eldoret",c:"bank",t:"Eldoret",lat:0.5180975,lng:35.2743896,a:"KCB Building, Kenyatta St",p:"+254 711 087000",r:4.1},
+{n:"Bank of Baroda - Eldoret",c:"bank",t:"Eldoret",lat:0.5190956,lng:35.2686311,a:"Moi St, Eldoret",p:"+254 53 2063341",r:4.3},
+{n:"Stima Sacco - Eldoret Office",c:"sacco",t:"Eldoret",lat:0.5182313,lng:35.2783227,a:"Ronald Ngala St, Eldoret",p:null,r:4.0},
+{n:"Unaitas Sacco - Eldoret Branch",c:"sacco",t:"Eldoret",lat:0.5177357,lng:35.2756735,a:"Eldoret CBD",p:"+254 709 253000",r:4.5},
+{n:"Eldoret Victory Sacco Ltd",c:"sacco",t:"Eldoret",lat:0.5176521,lng:35.2715039,a:"Kruger Arcade, Sosian St",p:"+254 707 955070",r:null},
+{n:"M-Pesa Agent - Sosian St",c:"mpesa",t:"Eldoret",lat:0.5182936,lng:35.2684508,a:"Sosian St, Eldoret",p:null,r:null},
+{n:"M-Pesa Agent - Eldoret North",c:"mpesa",t:"Eldoret",lat:0.5249975,lng:35.259676,a:"Eldoret North",p:null,r:null},
+// ── THIKA ──
+{n:"Absa Bank - Thika",c:"bank",t:"Thika",lat:-1.036263,lng:37.073407,a:"Kenyatta Hwy, next to Thika Arcade",p:"+254 723 786556",r:2.8},
+{n:"Stanbic Bank - Thika",c:"bank",t:"Thika",lat:-1.039627,lng:37.0718404,a:"Maisha Heights Building",p:"+254 20 3638840",r:4.5},
+{n:"Equity Bank - Thika",c:"bank",t:"Thika",lat:-1.0382358,lng:37.0772988,a:"Next to Zuri Centre, Kenyatta Hwy",p:null,r:3.9},
+{n:"KCB - Thika Branch",c:"bank",t:"Thika",lat:-1.0373095,lng:37.0755117,a:"KCB Building, Kenyatta Hwy",p:"+254 67 2186869",r:3.5},
+{n:"Tai Sacco Ltd",c:"sacco",t:"Thika",lat:-1.0421139,lng:37.0710932,a:"Boni Kuimi Building, Kenyatta Hwy",p:null,r:4.8},
+{n:"Mikebe Sacco",c:"sacco",t:"Thika",lat:-1.0498132,lng:37.0957497,a:"Industrial Rd, Thika",p:"+254 745 735783",r:4.3},
+{n:"Anchor Premier Sacco",c:"sacco",t:"Thika",lat:-1.0408691,lng:37.0711598,a:"Section 9, Thika Town",p:"+254 725 375608",r:5.0},
+{n:"Denmar M-Pesa Agent",c:"mpesa",t:"Thika",lat:-1.0419539,lng:37.0708506,a:"Marafique Arcade, Kenyatta Hwy",p:"+254 721 491494",r:5.0},
+{n:"Nimocoms M-Pesa Agent",c:"mpesa",t:"Thika",lat:-1.0367814,lng:37.0725777,a:"Corner House, Workshop Rd",p:"+254 722 835841",r:null},
+{n:"Milele M-Pesa Agent",c:"mpesa",t:"Thika",lat:-1.0353852,lng:37.0732466,a:"Thuri Building, Mama Ngina Dr",p:null,r:null},
+];
+
+const CAT_LABEL = { bank: "Bank", sacco: "SACCO", mpesa: "M-PESA Agent" };
+let activeCats = { bank: true, sacco: true, mpesa: true };
+let currentTown = "all";
+let markers = [];
+
+// ── MAP INIT ──
+const map = L.map('map', { zoomControl: true }).setView([-1.0, 37.0], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 18,
+}).addTo(map);
+
+function pinIcon(cat) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="custom-pin ${cat}"><span>${cat === 'bank' ? '🏦' : cat === 'sacco' ? '💰' : '📱'}</span></div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 26],
+    popupAnchor: [0, -24],
+  });
+}
+
+function renderMarkers() {
+  markers.forEach(m => map.removeLayer(m));
+  markers = [];
+  const visible = LOCATIONS.filter(loc =>
+    activeCats[loc.c] && (currentTown === "all" || loc.t === currentTown)
+  );
+  visible.forEach(loc => {
+    const marker = L.marker([loc.lat, loc.lng], { icon: pinIcon(loc.c) });
+    const dirUrl = `https://www.google.com/maps/dir/?api=1&destination=${loc.lat},${loc.lng}`;
+    const ratingHtml = loc.r ? `<span>★ ${loc.r.toFixed(1)}</span>` : '';
+    const phoneHtml = loc.p ? `<span>${loc.p}</span>` : '';
+    marker.bindPopup(`
+      <span class="pop-cat ${loc.c}">${CAT_LABEL[loc.c]}</span>
+      <div class="pop-name">${loc.n}</div>
+      <div class="pop-addr">${loc.a}</div>
+      <div class="pop-meta">${ratingHtml}${phoneHtml}</div>
+      <a class="pop-dir" href="${dirUrl}" target="_blank" rel="noopener">Get Directions</a>
+    `);
+    marker.addTo(map);
+    markers.push(marker);
+  });
+  updateStats(visible);
+}
+
+function updateStats(visible) {
+  document.getElementById('count-pill').textContent = `${visible.length} location${visible.length !== 1 ? 's' : ''} shown`;
+
+  const title = document.querySelector('.town-stats-title');
+  const body = document.getElementById('town-stats-body');
+  title.textContent = currentTown === "all" ? "All Towns" : currentTown;
+
+  const pool = currentTown === "all" ? LOCATIONS : LOCATIONS.filter(l => l.t === currentTown);
+  const banks = pool.filter(l => l.c === 'bank').length;
+  const saccos = pool.filter(l => l.c === 'sacco').length;
+  const mpesa = pool.filter(l => l.c === 'mpesa').length;
+  body.innerHTML = `
+    <div style="color:#4A9EFF">${banks} banks listed</div>
+    <div style="color:#D4A017">${saccos} SACCOs listed</div>
+    <div style="color:#1FD67A">${mpesa} M-PESA agents listed</div>
+  `;
+}
+
+window.toggleCat = function(cat, el) {
+  activeCats[cat] = !activeCats[cat];
+  el.classList.toggle('active', activeCats[cat]);
+  renderMarkers();
+};
+
+window.flyToTown = function(town) {
+  currentTown = town;
+  if (town === "all") {
+    const bounds = L.latLngBounds(LOCATIONS.map(l => [l.lat, l.lng]));
+    map.fitBounds(bounds, { padding: [30, 30] });
+  } else {
+    const townLocs = LOCATIONS.filter(l => l.t === town);
+    if (townLocs.length) {
+      const bounds = L.latLngBounds(townLocs.map(l => [l.lat, l.lng]));
+      map.fitBounds(bounds, { padding: [40, 40] });
+    }
+  }
+  renderMarkers();
+};
+
+// ── INIT ──
+renderMarkers();
+const allBounds = L.latLngBounds(LOCATIONS.map(l => [l.lat, l.lng]));
+map.fitBounds(allBounds, { padding: [30, 30] });
+
+// ── CLEANUP ──
+// Leaflet attaches some drag/pan listeners to document itself, not just
+// the map div. If this page is left without tearing the map down, those
+// listeners can persist and block clicks on whatever page loads next.
+// Removing the map on every exit path prevents that.
+function teardownMap() {
+  try { map.remove(); } catch(_) {}
+}
+window.addEventListener('pagehide', teardownMap);
+window.addEventListener('beforeunload', teardownMap);
+</script>
+</body>
+</html>
