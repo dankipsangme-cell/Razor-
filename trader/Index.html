@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ML Trader</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#111827;--mu:#6b7280;--bd:#e5e7eb;--ok:#059669;--bad:#dc2626;--ac:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f17;--card:#141a26;--tx:#e5e7eb;--mu:#8b94a5;--bd:#232c3d;--ok:#34d399;--bad:#f87171;--ac:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:14px;max-width:640px;margin-inline:auto}
+h1{font-size:18px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.pill{font-size:12px;padding:3px 9px;border-radius:99px;border:1px solid var(--bd);color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.big{font-size:40px;font-weight:700}.mu{color:var(--mu);font-size:13px}
+.bar{position:relative;height:12px;background:var(--bd);border-radius:6px;margin:10px 0 6px}
+.fill{height:100%;border-radius:6px;background:var(--ac)}.mark{position:absolute;top:-4px;width:2px;height:20px;background:var(--tx)}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.grid b{display:block;font-size:18px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--bd);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+</style>
+</head>
+<body>
+<div id="gate" class="card" style="display:none"><b>Sign in required</b>
+  <p class="mu">Log in on the main site first, then come back to this page.</p>
+  <a href="../" style="color:var(--ac)">Go to login →</a></div>
+<div id="app" style="display:none">
+<h1>ML Trader <span class="pill" id="mode">…</span></h1>
+
+<div class="card">
+  <div class="mu" id="sym">Trade confidence</div>
+  <div class="big" id="prob">–</div>
+  <div class="bar"><div class="fill" id="fill" style="width:0"></div><div class="mark" id="mark"></div></div>
+  <div class="mu"><span id="decision">–</span> · threshold <span id="thr">–</span> · price <span id="price">–</span></div>
+  <div class="mu" id="updated"></div>
+</div>
+
+<div class="card"><div class="mu">Open position</div><div id="pos">None</div></div>
+
+<div class="card grid">
+  <div><span class="mu">Equity</span><b id="eq">–</b></div>
+  <div><span class="mu">Today</span><b id="day">–</b></div>
+  <div><span class="mu">Win rate</span><b id="win">–</b></div>
+  <div><span class="mu">Trades</span><b id="n">–</b></div>
+  <div><span class="mu">Total P&amp;L</span><b id="tot">–</b></div>
+  <div><span class="mu">Bot</span><b id="bot">–</b></div>
+</div>
+
+<div class="card"><div class="mu" style="margin-bottom:6px">Recent trades</div>
+  <div class="scroll"><table><thead><tr><th>Closed</th><th>Entry</th><th>Exit</th><th>P&amp;L $</th><th>%</th><th>Why</th></tr></thead><tbody id="rows"></tbody></table></div>
+</div>
+<div class="mu" style="margin-top:4px">Signed in as UID: <span id="uid" style="user-select:all;word-break:break-all"></span> · <a href="#" id="logout" style="color:var(--ac)">Log out</a></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, onValue, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCyh0lgw_B3gpYI-xsp2AqxKWvF7m3Xwms",
+  authDomain: "razor-7a518.firebaseapp.com",
+  databaseURL: "https://razor-7a518-default-rtdb.firebaseio.com",
+  projectId: "razor-7a518",
+  storageBucket: "razor-7a518.firebasestorage.app",
+  messagingSenderId: "644076556714",
+  appId: "1:644076556714:web:85593df71d84962045dbd3",
+  measurementId: "G-F8QWKX8LYJ"
+};
+const LOGIN_URL = "../";   // your existing login page (the repo's index.html)
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+const $ = id => document.getElementById(id);
+const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
+const cls = n => n >= 0 ? "ok" : "bad";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+let started = false;
+onAuthStateChanged(auth, user => {
+  if (!user) {
+    $("gate").style.display = "block";
+    $("app").style.display = "none";
+    return;
+  }
+  $("gate").style.display = "none";
+  $("app").style.display = "block";
+  $("uid").textContent = user.uid;
+  if (!started) { started = true; listen(); }
+});
+$("logout").onclick = () => signOut(auth);
+
+function denied() {
+  $("updated").textContent = "No access. Only the owner account can view this page.";
+}
+
+function listen() {
+  onValue(ref(db, "trader/signal"), s => {
+    const sig = s.val(); if (!sig) return;
+    const p = sig.prob * 100;
+    $("prob").textContent = p.toFixed(1) + "%";
+    $("fill").style.width = Math.min(p, 100) + "%";
+    $("mark").style.left = (sig.threshold * 100) + "%";
+    $("thr").textContent = (sig.threshold * 100).toFixed(0) + "%";
+    $("price").textContent = Number(sig.price).toLocaleString();
+    $("sym").textContent = sig.symbol + " · next " + sig.horizon + " bars";
+    $("decision").textContent = sig.decision;
+    $("decision").className = sig.decision === "TRADE" ? "ok" : "";
+  }, denied);
+
+  onValue(ref(db, "trader/status"), s => {
+    const st = s.val(); if (!st) return;
+    $("mode").textContent = st.mode;
+    $("eq").textContent = money(st.equity);
+    $("day").textContent = money(st.daily_pnl);
+    $("day").className = cls(st.daily_pnl);
+    $("bot").textContent = st.killed ? "KILLED" : st.blocked ? "PAUSED" : "Active";
+    $("bot").className = st.killed || st.blocked ? "bad" : "ok";
+    const age = (Date.now() / 1000 - st.updated_ts) / 60;
+    $("updated").textContent = "Updated " + Math.round(age) + " min ago" + (age > 130 ? " ⚠ runner may be down" : "");
+  }, denied);
+
+  onValue(ref(db, "trader/position"), s => {
+    const pos = s.val();
+    $("pos").innerHTML = pos
+      ? esc(pos.symbol) + " long · entry " + Number(pos.entry_price).toFixed(2) + " · stop " + Number(pos.stop).toFixed(2) +
+        '<div class="mu">opened ' + esc(pos.opened) + " · score " + (pos.prob * 100).toFixed(0) + "%</div>"
+      : "None";
+  }, denied);
+
+  onValue(query(ref(db, "trader/trades"), orderByKey(), limitToLast(50)), s => {
+    const list = Object.values(s.val() || {}).sort((a, b) => b.closed_ts - a.closed_ts);
+    const wins = list.filter(t => t.pnl_usd > 0).length, total = list.reduce((a, t) => a + t.pnl_usd, 0);
+    $("n").textContent = list.length;
+    $("win").textContent = list.length ? Math.round(wins / list.length * 100) + "%" : "–";
+    $("tot").textContent = money(total); $("tot").className = cls(total);
+    $("rows").innerHTML = list.slice(0, 20).map(t =>
+      `<tr><td>${esc(t.closed.slice(5, 16).replace("T", " "))}</td><td>${Number(t.entry).toFixed(2)}</td><td>${Number(t.exit).toFixed(2)}</td>` +
+      `<td class="${cls(t.pnl_usd)}">${t.pnl_usd.toFixed(2)}</td><td>${t.pnl_pct}</td><td>${esc(t.reason)}</td></tr>`).join("");
+  }, denied);
+}
+</script>
+</body>
+</html>
