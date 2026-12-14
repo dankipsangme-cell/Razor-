@@ -21,10 +21,11 @@ h1{font-size:18px;margin:0 0 12px;display:flex;justify-content:space-between;ali
 </style>
 </head>
 <body>
-<div id="gate" class="card" style="display:none"><b>Sign in required</b>
-  <p class="mu">Log in on the main site first, then come back to this page.</p>
+<div id="gate" class="card"><b id="gate-title">Checking your login…</b>
+  <p class="mu" id="gate-msg">If this stays here, open this page from your website address (…/trader/), not from a downloaded file or preview.</p>
   <a href="../" style="color:var(--ac)">Go to login →</a></div>
 <div id="app" style="display:none">
+<div style="margin-bottom:8px"><a href="../" style="color:var(--ac);text-decoration:none;font-size:14px">← Razor Chart</a></div>
 <h1>ML Trader <span class="pill" id="mode">…</span></h1>
 
 <div class="card">
@@ -67,20 +68,27 @@ const firebaseConfig = {
   appId: "1:644076556714:web:85593df71d84962045dbd3",
   measurementId: "G-F8QWKX8LYJ"
 };
-const LOGIN_URL = "../";   // your existing login page (the repo's index.html)
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getDatabase(app);
+const LOGIN_URL = "../";   // https://dankipsangme-cell.github.io/Razor-/
 
 const $ = id => document.getElementById(id);
+let auth = null, db = null;
+try {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app);
+  db = getDatabase(app);
+} catch (e) {
+  $("gate-title").textContent = "Can’t sign in here";
+  $("gate-msg").textContent = "Open this page from your website address (…/trader/). A downloaded file or preview can’t use your login.";
+}
 const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
 const cls = n => n >= 0 ? "ok" : "bad";
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 let started = false;
-onAuthStateChanged(auth, user => {
+if (auth) onAuthStateChanged(auth, user => {
   if (!user) {
+    $("gate-title").textContent = "Sign in required";
+    $("gate-msg").textContent = "Log in on the main site first, then come back to this page.";
     $("gate").style.display = "block";
     $("app").style.display = "none";
     return;
@@ -90,7 +98,7 @@ onAuthStateChanged(auth, user => {
   $("uid").textContent = user.uid;
   if (!started) { started = true; listen(); }
 });
-$("logout").onclick = () => signOut(auth);
+$("logout").onclick = () => auth && signOut(auth);
 
 function denied() {
   $("updated").textContent = "No access. Only the owner account can view this page.";
