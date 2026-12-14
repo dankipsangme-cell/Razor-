@@ -36,6 +36,10 @@ h1{font-size:18px;margin:0 0 12px;display:flex;justify-content:space-between;ali
   <div class="mu" id="updated"></div>
 </div>
 
+<div class="card"><div class="mu" style="margin-bottom:6px">Market data · 15-minute</div>
+  <div id="mdata" class="mu">No data yet</div>
+  <div class="mu" id="mdata-foot" style="margin-top:8px"></div></div>
+
 <div class="card"><div class="mu">Open position</div><div id="pos">None</div></div>
 
 <div class="card grid">
@@ -105,6 +109,23 @@ function denied() {
 }
 
 function listen() {
+  onValue(ref(db, "trader/data/status"), s => {
+    const d = s.val() || {};
+    const rows = Object.entries(d).map(([k, v]) => {
+      const q = v.quality || "?";
+      const colour = q === "OK" ? "var(--ok)" : q === "MARKET_CLOSED" ? "var(--mu)" : "var(--bad)";
+      const dp = k.includes("JPY") ? 3 : 5;
+      const px = v.last_price != null ? Number(v.last_price).toFixed(dp) : "–";
+      const age = v.age_min != null ? Math.round(v.age_min) + "m" : "";
+      const note = (v.issues && v.issues.length) ? '<div class="mu" style="font-size:12px">' + esc(v.issues.join("; ")) + "</div>" : "";
+      return '<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><div style="display:flex;justify-content:space-between;color:var(--tx)">' +
+        "<b>" + esc(v.symbol || k) + "</b><span>" + px + '</span><span style="color:' + colour + '">' + esc(q.replace("_", " ")) + "</span><span class=\"mu\">" + age + "</span></div>" + note + "</div>";
+    });
+    $("mdata").innerHTML = rows.length ? rows.join("") : "No data yet";
+    const first = Object.values(d)[0];
+    $("mdata-foot").textContent = first ? "Source: " + first.source + " · spreads are estimates, not live quotes" : "";
+  }, denied);
+
   onValue(ref(db, "trader/signal"), s => {
     const sig = s.val(); if (!sig) return;
     const p = sig.prob * 100;
