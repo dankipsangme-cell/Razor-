@@ -285,4 +285,35 @@ $("kill").onclick = () => {
 $("m-obs").onclick = () => send("set_mode", {mode: "OBSERVATION"});
 $("m-paper").onclick = () => { if (confirm("Switch to PAPER mode? Approved proposals will be executed with simulated money.")) send("set_mode", {mode: "PAPER"}); };
 $("t-buy").onclick = () => { S.side = 1; $("t-buy").className = "btn on"; $("t-sell").className = "btn"; preview(); };
-$("t-sell").onclick = () => { S.side = -1; $("t-sell").className = "btn on"; $("t-buy").className = "btn"; previ
+$("t-sell").onclick = () => { S.side = -1; $("t-sell").className = "btn on"; $("t-buy").className = "btn"; preview(); };
+["t-sym", "t-stop", "t-tp"].forEach(id => $(id).addEventListener("input", preview));
+$("t-go").onclick = () => {
+  const stop = parseFloat($("t-stop").value.replace(",", ".")), tp = parseFloat($("t-tp").value.replace(",", "."));
+  if (!$("t-sym").value || !(stop > 0) || !(tp > 0)) return toast("Enter a pair, a stop-loss and a take-profit price.");
+  send("create_proposal", {instrument: $("t-sym").value, direction: S.side === 1 ? "buy" : "sell", stop, tp, note: $("t-note").value});
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]");
+  if (!b || b.disabled) return;
+  const id = b.dataset.id, p = S.props[id], pos = S.poss[id];
+  if (b.dataset.act === "approve" && p && confirm("Approve " + (p.side === 1 ? "BUY " : "SELL ") + p.units + " " + p.symbol + "?\nRisk $" + p.risk_usd + ". Paper money only.")) send("approve", {proposal_id: id, hash: b.dataset.hash});
+  if (b.dataset.act === "reject") send("reject", {proposal_id: id});
+  if (b.dataset.act === "close" && pos && confirm("Close " + pos.symbol + " now at market (paper)?")) send("close", {position_id: id});
+});
+$("logout").onclick = e => { e.preventDefault(); auth && signOut(auth); };
+
+let started = false;
+if (auth) onAuthStateChanged(auth, user => {
+  if (!user) {
+    $("gate-title").textContent = "Sign in required";
+    $("gate-msg").textContent = "Log in on the main site first, then come back to this page.";
+    $("gate").style.display = "block"; $("app").style.display = "none"; return;
+  }
+  me = user;
+  $("gate").style.display = "none"; $("app").style.display = "block";
+  $("uid").textContent = user.uid;
+  if (!started) { started = true; listen(); }
+});
+</script>
+</body>
+</html>
