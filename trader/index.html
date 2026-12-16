@@ -44,6 +44,7 @@ ul{margin:4px 0 4px 18px;padding:0;font-size:13px}details summary{cursor:pointer
   <div class="seg"><button class="btn" id="m-obs">OBSERVATION</button><button class="btn" id="m-paper">PAPER</button>
     <button class="btn" disabled title="No broker is connected">LIVE</button></div>
   <div class="mu" style="margin-top:6px">LIVE is disabled: no broker is connected and no real orders can be sent from this system.</div>
+  <div class="row" style="margin-top:10px"><div><b>Auto-paper</b><div class="mu" id="auto-txt">–</div></div><button class="btn" id="t-auto">Turn on</button></div>
 </div>
 
 <div class="card grid">
@@ -61,8 +62,10 @@ ul{margin:4px 0 4px 18px;padding:0;font-size:13px}details summary{cursor:pointer
 <div class="card"><h2>New trade ticket</h2>
   <select id="t-sym"></select>
   <div class="seg" style="margin:6px 0"><button class="btn on" id="t-buy">BUY</button><button class="btn" id="t-sell">SELL</button></div>
-  <input id="t-stop" inputmode="decimal" placeholder="Stop-loss price">
-  <input id="t-tp" inputmode="decimal" placeholder="Take-profit price">
+  <div class="mu">Stop and target are set for you from recent volatility (3x stop, 1.5x target). The risk manager still checks everything.</div>
+  <details style="margin:6px 0"><summary class="mu" style="font-weight:400">Set my own stop and target (optional)</summary>
+    <input id="t-stop" inputmode="decimal" placeholder="Stop-loss price">
+    <input id="t-tp" inputmode="decimal" placeholder="Take-profit price"></details>
   <input id="t-note" placeholder="Note (optional)" maxlength="100">
   <div class="mu" id="t-prev" style="margin:4px 0 8px"></div>
   <button class="btn pri" id="t-go" style="width:100%">Create proposal</button>
@@ -147,6 +150,9 @@ function renderTop() {
   }
   $("m-obs").className = "btn" + (mode() === "OBSERVATION" ? " on" : "");
   $("m-paper").className = "btn" + (mode() === "PAPER" ? " on" : "");
+  const nSrc = S.desk ? (S.desk.sources || 0) : 0, autoOn = !!(S.ctrl && S.ctrl.auto_paper);
+  $("auto-txt").textContent = nSrc === 0 ? "No strategy installed, so nothing would run. Simulated money only." : (autoOn ? "ON: installed strategies trade by themselves, simulated money only" : "OFF");
+  $("t-auto").textContent = autoOn ? "Turn off" : "Turn on"; $("t-auto").className = "btn" + (autoOn ? " on" : "");
   const age = S.desk ? Math.round((Date.now() / 1000 - S.desk.updated_ts) / 60) : null;
   $("desk-age").innerHTML = S.desk ? "desk: " + (deskFresh() ? '<span class="ok">online</span> ' : '<span class="bad">OFFLINE</span> ') + age + " min ago" : '<span class="bad">desk: not running</span>';
 }
@@ -185,6 +191,7 @@ function preview() {
   const stop = parseFloat($("t-stop").value.replace(",", ".")), tp = parseFloat($("t-tp").value.replace(",", "."));
   if (!d || d.last_price == null) { $("t-prev").textContent = ""; return; }
   let t = "Price " + Number(d.last_price).toFixed(dp(sym));
+  if (!stop && !tp) t += " · levels will be set automatically";
   if (stop && tp) {
     const px = d.last_price, risk = Math.abs(px - stop), rew = Math.abs(tp - px);
     const okSide = S.side === 1 ? (stop < px && tp > px) : (stop > px && tp < px);
@@ -204,7 +211,7 @@ function renderProps() {
     let why = null;
     if (!deskFresh()) why = "Desk offline"; else if (mode() !== "PAPER") why = "Mode is " + mode(); else if (killed()) why = "Kill switch is ON"; else if (left <= 0) why = "Expired";
     const dd = dp(p.symbol);
-    let h = '<div class="prop"><div class="row"><b>' + (p.side === 1 ? "BUY " : "SELL ") + esc(p.symbol) + " · " + p.units + ' units</b><span class="pill" style="color:' + (STATUS_COL[p.status] || "var(--mu)") + '">' + esc(p.status.replace(/_/g, " ")) + "</span></div>" +
+    let h = '<div class="prop"><div class="row"><b>' + (p.side === 1 ? "BUY " : "SELL ") + esc(p.symbol) + " · " + p.units + ' units</b><span class="pill" style="color:' + (STATUS_COL[p.status] || "var(--mu)") + '">' + esc(p.status.replace(/_/g, " ")) + "</span></div>" + (p.auto ? '<div class="pill" style="display:inline-block;margin:2px 0">AUTO (paper)</div>' : "") +
       '<div class="mu">Entry ~' + Number(p.entry).toFixed(dd) + " · stop " + Number(p.stop).toFixed(dd) + " · target " + Number(p.tp).toFixed(dd) + "</div>" +
       '<div class="mu">Risk $' + p.risk_usd + " · reward:risk " + p.rr + " · est. spread " + p.spread_pips_est + " pips · " + esc(p.strategy) + " · regime " + esc(p.regime) + "</div>" +
       '<div class="mu">Confidence: ' + esc(p.confidence) + " (calibration: " + esc(p.calibration) + ") · expected value: " + esc(p.net_ev) + "</div>";
@@ -288,9 +295,21 @@ $("t-buy").onclick = () => { S.side = 1; $("t-buy").className = "btn on"; $("t-s
 $("t-sell").onclick = () => { S.side = -1; $("t-sell").className = "btn on"; $("t-buy").className = "btn"; preview(); };
 ["t-sym", "t-stop", "t-tp"].forEach(id => $(id).addEventListener("input", preview));
 $("t-go").onclick = () => {
-  const stop = parseFloat($("t-stop").value.replace(",", ".")), tp = parseFloat($("t-tp").value.replace(",", "."));
-  if (!$("t-sym").value || !(stop > 0) || !(tp > 0)) return toast("Enter a pair, a stop-loss and a take-profit price.");
-  send("create_proposal", {instrument: $("t-sym").value, direction: S.side === 1 ? "buy" : "sell", stop, tp, note: $("t-note").value});
+  const sraw = $("t-stop").value.trim(), traw = $("t-tp").value.trim();
+  if (!$("t-sym").value) return toast("Choose a pair.");
+  if ((sraw && !traw) || (!sraw && traw)) return toast("Fill both stop and target, or leave both empty for automatic levels.");
+  const body = {instrument: $("t-sym").value, direction: S.side === 1 ? "buy" : "sell", note: $("t-note").value};
+  if (sraw) {
+    const stop = parseFloat(sraw.replace(",", ".")), tp = parseFloat(traw.replace(",", "."));
+    if (!(stop > 0) || !(tp > 0)) return toast("Stop and target must be prices.");
+    body.stop = stop; body.tp = tp;
+  }
+  send("create_proposal", body);
+};
+$("t-auto").onclick = () => {
+  if (!S.desk || !S.desk.sources) return toast("No strategy is installed yet, so there is nothing to run.");
+  const on = !(S.ctrl && S.ctrl.auto_paper);
+  if (confirm((on ? "Turn ON" : "Turn OFF") + " auto-paper? Simulated money only.")) send("set_auto", {enabled: on});
 };
 document.addEventListener("click", e => {
   const b = e.target.closest("button[data-act]");
