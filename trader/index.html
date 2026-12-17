@@ -138,14 +138,7 @@ function send(type, extra = {}) {
     .then(() => toast("Sent. The desk acts on it within about a minute."))
     .catch(() => toast("Could not send. Check your login and Firebase rules."));
 }
-  
-// ---------- commands (the desk validates everything again on the server) ----------
-function send(type, extra = {}) {
-  if (!db || !me) return;
-  push(ref(db, "trader/inbox"), {uid: me.uid, type, ts: Date.now(), ...extra})
-    .then(() => toast("Sent. The desk acts on it within about a minute."))
-    .catch(() => toast("Could not send. Check your login and Firebase rules."));
-}
+
 // ---------- rendering ----------
 const deskFresh = () => S.desk && (Date.now() / 1000 - S.desk.updated_ts) <= 180;
 const mode = () => (S.ctrl && S.ctrl.mode) || "OBSERVATION";
