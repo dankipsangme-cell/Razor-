@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Razor Desk</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#111827;--mu:#6b7280;--bd:#e5e7eb;--ok:#059669;--bad:#dc2626;--ac:#2563eb;--warn:#d97706}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f17;--card:#141a26;--tx:#e5e7eb;--mu:#8b94a5;--bd:#232c3d;--ok:#34d399;--bad:#f87171;--ac:#60a5fa;--warn:#fbbf24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:14px;max-width:640px;margin-inline:auto}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.mu{color:var(--mu);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.banner{border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:600;font-size:14px;border:2px solid}
+.b-obs{border-color:var(--mu);color:var(--mu)}.b-paper{border-color:var(--ac);color:var(--ac)}.b-kill{border-color:var(--bad);color:var(--bad);background:rgba(220,38,38,.08)}
+.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:9px 14px;font:600 14px system-ui;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:not-allowed}.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.good{background:var(--ok);border-color:var(--ok);color:#fff}.btn.danger{background:var(--bad);border-color:var(--bad);color:#fff}
+.seg{display:flex;gap:6px}.seg .btn{flex:1}.seg .on{outline:2px solid var(--ac)}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:15px system-ui;margin:4px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}.grid b{display:block;font-size:17px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:right;padding:5px 3px;border-bottom:1px solid var(--bd);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+.scroll{overflow-x:auto}.prop{border:1px solid var(--bd);border-radius:10px;padding:10px;margin:8px 0}
+.pill{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd)}
+ul{margin:4px 0 4px 18px;padding:0;font-size:13px}details summary{cursor:pointer;font-weight:600;margin-bottom:8px}
+#toast{position:fixed;left:14px;right:14px;bottom:14px;background:var(--tx);color:var(--bg);padding:10px 14px;border-radius:10px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<div id="gate" class="card"><b id="gate-title">Checking your login…</b>
+  <p class="mu" id="gate-msg">If this stays here, open this page from your website address (…/trader/), not from a downloaded file or preview.</p>
+  <a href="../" style="color:var(--ac)">Go to login →</a></div>
+
+<div id="app" style="display:none">
+<div class="row" style="margin-bottom:10px"><div><a href="../" style="color:var(--ac);text-decoration:none;font-size:14px">← Razor Chart</a><h1>Razor Desk</h1></div>
+  <button class="btn danger" id="kill">KILL SWITCH</button></div>
+
+<div id="banner" class="banner b-obs">Loading…</div>
+
+<div class="card">
+  <div class="row"><h2>Mode</h2><span class="mu" id="desk-age">desk: –</span></div>
+  <div class="seg"><button class="btn" id="m-obs">OBSERVATION</button><button class="btn" id="m-paper">PAPER</button>
+    <button class="btn" disabled title="No broker is connected">LIVE</button></div>
+  <div class="mu" style="margin-top:6px">LIVE is disabled: no broker is connected and no real orders can be sent from this system.</div>
+  <div class="row" style="margin-top:10px"><div><b>Auto-paper</b><div class="mu" id="auto-txt">–</div></div><button class="btn" id="t-auto">Turn on</button></div>
+</div>
+
+<div class="card grid">
+  <div><span class="mu">Paper equity</span><b id="a-eq">–</b></div>
+  <div><span class="mu">Today</span><b id="a-day">–</b></div>
+  <div><span class="mu">Open risk</span><b id="a-risk">–</b></div>
+  <div><span class="mu">Positions</span><b id="a-pos">–</b></div>
+  <div><span class="mu">Pending</span><b id="a-pend">–</b></div>
+  <div><span class="mu">Trading</span><b id="a-lock">–</b></div>
+</div>
+
+<div class="card"><h2>Market data</h2><div id="mdata" class="mu">No data yet</div>
+  <div class="mu" id="mdata-foot" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Market context</h2>
+  <div class="mu" style="margin-bottom:6px">Descriptive only. This is not advice to buy or sell.</div>
+  <div id="ctx" class="mu">Updates once an hour</div></div>
+
+<div class="card"><h2>New trade ticket</h2>
+  <select id="t-sym"></select>
+  <div class="seg" style="margin:6px 0"><button class="btn on" id="t-buy">BUY</button><button class="btn" id="t-sell">SELL</button></div>
+  <div class="mu">Stop and target are set for you from recent volatility (3x stop, 1.5x target). The risk manager still checks everything.</div>
+  <details style="margin:6px 0"><summary class="mu" style="font-weight:400">Set my own stop and target (optional)</summary>
+    <input id="t-stop" inputmode="decimal" placeholder="Stop-loss price">
+    <input id="t-tp" inputmode="decimal" placeholder="Take-profit price"></details>
+  <select id="t-why"><option value="Hunch">Why this trade? Hunch</option><option value="Trend">Trend</option><option value="Breakout">Breakout</option>
+    <option value="Reversal">Reversal</option><option value="News">News</option><option value="Test">Test / learning</option></select>
+  <input id="t-note" placeholder="Note (optional)" maxlength="100">
+  <div class="mu" id="t-prev" style="margin:4px 0 4px"></div>
+  <div class="mu" id="t-cond" style="margin:0 0 8px"></div>
+  <button class="btn pri" id="t-go" style="width:100%">Create proposal</button>
+  <div class="mu" style="margin-top:6px">Creating a proposal places no order. It must pass the risk manager, then you approve it separately.</div>
+</div>
+
+<div class="card"><h2>Proposals</h2><div id="props" class="mu">None yet</div></div>
+<div class="card"><h2>Open positions (paper)</h2><div id="poss" class="mu">None</div></div>
+<div class="card"><h2>Paper performance</h2><div id="stats" class="mu">No closed trades yet</div>
+  <div class="scroll" style="margin-top:8px"><table><thead><tr><th>Closed</th><th>Pair</th><th>P&amp;L $</th><th>R</th><th>Why</th></tr></thead><tbody id="trows"></tbody></table></div></div>
+<div class="card"><h2>Journal</h2><div id="journal" class="mu">Empty</div></div>
+
+<details class="card"><summary>BTC research bot (paper, hourly)</summary>
+  <div class="mu" id="btc-sym">–</div><div style="font-size:30px;font-weight:700" id="btc-prob">–</div>
+  <div class="mu"><span id="btc-decision">–</span> · price <span id="btc-price">–</span> · <span id="btc-upd"></span></div>
+  <div class="mu" id="btc-pos" style="margin-top:6px">No open position</div>
+</details>
+
+<div class="mu" style="margin:6px 0 20px">Signed in as UID: <span id="uid" style="user-select:all;word-break:break-all"></span> · <a href="#" id="logout" style="color:var(--ac)">Log out</a></div>
+</div>
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, onValue, push, query, orderByKey, limitToLast } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCyh0lgw_B3gpYI-xsp2AqxKWvF7m3Xwms",
+  authDomain: "razor-7a518.firebaseapp.com",
+  databaseURL: "https://razor-7a518-default-rtdb.firebaseio.com",
+  projectId: "razor-7a518",
+  storageBucket: "razor-7a518.firebasestorage.app",
+  messagingSenderId: "644076556714",
+  appId: "1:644076556714:web:85593df71d84962045dbd3",
+  measurementId: "G-F8QWKX8LYJ"
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = n => (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2);
+const cls = n => n >= 0 ? "ok" : "bad";
+const pipOf = sym => sym.includes("JPY") ? 0.01 : 0.0001;
+const dp = sym => sym.includes("JPY") ? 3 : 5;
+const when = ts => new Date(ts * 1000).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+const toast = m => { const t = $("toast"); t.textContent = m; t.style.display = "block"; setTimeout(() => t.style.display = "none", 4500); };
+
+let auth = null, db = null, me = null;
+try {
+  const app = initializeApp(firebaseConfig);
+  auth = getAuth(app); db = getDatabase(app);
+} catch (e) {
+  $("gate-title").textContent = "Can’t sign in here";
+  $("gate-msg").textContent = "Open this page from your website address (…/trader/). A downloaded file or preview can’t use your login.";
+}
+
+const S = {desk: null, ctrl: {}, data: {}, context: {}, props: {}, poss: {}, trades: {}, journal: {}, side: 1};
+
+// ---------- commands (the desk validates everything again on the server) ----------
+function send(type, extra = {}) {
+  if (!db || !me) return;
+  push(ref(db, "trader/inbox"), {uid: me.uid, type, ts: Date.now(), ...extra})
+    .then(() => toast("Sent. The desk acts on it within about a minute."))
+    .catch(() => toast("Could not send. Check your login and Firebase rules."));
+}
+
+// ---------- rendering ----------
+const deskFresh = () => S.desk && (Date.now() / 1000 - S.desk.updated_ts) <= 180;
+const mode = () => (S.ctrl && S.ctrl.mode) || "OBSERVATION";
+const killed = () => !!(S.ctrl && S.ctrl.kill);
+
+function renderTop() {
+  const b = $("banner");
+  if (killed()) {
+    b.className = "banner b-kill";
+    b.textContent = "KILL SWITCH ON: no new orders" + (S.ctrl.kill_reason ? " (" + S.ctrl.kill_reason + ")" : "");
+    $("kill").textContent = "RESUME"; $("kill").className = "btn good";
+  } else {
+    b.className = "banner " + (mode() === "PAPER" ? "b-paper" : "b-obs");
+    b.textContent = mode() === "PAPER" ? "PAPER MODE: simulated money only. No real orders exist." : "OBSERVATION MODE: nothing is executed, even in simulation.";
+    $("kill").textContent = "KILL SWITCH"; $("kill").className = "btn danger";
+  }
+  $("m-obs").className = "btn" + (mode() === "OBSERVATION" ? " on" : "");
+  $("m-paper").className = "btn" + (mode() === "PAPER" ? " on" : "");
+  const nSrc = S.desk ? (S.desk.sources || 0) : 0, autoOn = !!(S.ctrl && S.ctrl.auto_paper);
+  $("auto-txt").textContent = nSrc === 0 ? "No strategy installed, so nothing would run. Simulated money only." : (autoOn ? "ON: installed strategies trade by themselves, simulated money only" : "OFF");
+  $("t-auto").textContent = autoOn ? "Turn off" : "Turn on"; $("t-auto").className = "btn" + (autoOn ? " on" : "");
+  const age = S.desk ? Math.round((Date.now() / 1000 - S.desk.updated_ts) / 60) : null;
+  $("desk-age").innerHTML = S.desk ? "desk: " + (deskFresh() ? '<span class="ok">online</span> ' : '<span class="bad">OFFLINE</span> ') + age + " min ago" : '<span class="bad">desk: not running</span>';
+}
+
+function renderAccount() {
+  const d = S.desk;
+  if (!d) return;
+  $("a-eq").textContent = money(d.equity);
+  $("a-day").textContent = money(d.day_pnl); $("a-day").className = cls(d.day_pnl);
+  $("a-risk").textContent = money(d.open_risk);
+  $("a-pos").textContent = d.positions; $("a-pend").textContent = d.pending;
+  $("a-lock").textContent = d.daily_locked ? "LOCKED" : (killed() ? "KILLED" : "OK");
+  $("a-lock").className = d.daily_locked || killed() ? "bad" : "ok";
+}
+
+function renderMarket() {
+  const rows = Object.entries(S.data).map(([k, v]) => {
+    const q = v.quality || "?", colour = q === "OK" ? "var(--ok)" : q === "MARKET_CLOSED" ? "var(--mu)" : "var(--bad)";
+    const px = v.last_price != null ? Number(v.last_price).toFixed(dp(v.symbol || k)) : "–";
+    const age = v.updated_ts ? Math.round((Date.now() / 1000 - v.updated_ts) / 60) + "m" : "";
+    const note = v.issues && v.issues.length ? '<div class="mu" style="font-size:12px">' + esc(v.issues.join("; ")) + "</div>" : "";
+    return '<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><div class="row" style="color:var(--tx)"><b>' + esc(v.symbol || k) + "</b><span>" + px +
+      '</span><span style="color:' + colour + '">' + esc(q.replace("_", " ")) + '</span><span class="mu">' + age + "</span></div>" + note + "</div>";
+  });
+  $("mdata").innerHTML = rows.length ? rows.join("") : "No data yet";
+  const first = Object.values(S.data)[0];
+  $("mdata-foot").textContent = first ? "Source: " + first.source + " · refreshed about every 10 min, not a live broker feed · spreads are estimates" : "";
+  const sel = $("t-sym"), have = Array.from(sel.options).map(o => o.value).join();
+  const want = Object.values(S.data).map(v => v.symbol).filter(Boolean);
+  if (have !== want.join()) sel.innerHTML = want.map(s => `<option>${esc(s)}</option>`).join("");
+  preview();
+}
+
+function preview() {
+  const sym = $("t-sym").value, d = Object.values(S.data).find(v => v.symbol === sym);
+  const stop = parseFloat($("t-stop").value.replace(",", ".")), tp = parseFloat($("t-tp").value.replace(",", "."));
+  if (!d || d.last_price == null) { $("t-prev").textContent = ""; return; }
+  let t = "Price " + Number(d.last_price).toFixed(dp(sym));
+  if (!stop && !tp) t += " · levels will be set automatically";
+  if (stop && tp) {
+    const px = d.last_price, risk = Math.abs(px - stop), rew = Math.abs(tp - px);
+    const okSide = S.side === 1 ? (stop < px && tp > px) : (stop > px && tp < px);
+    t += " · stop " + (risk / pipOf(sym)).toFixed(1) + " pips · reward:risk " + (rew / Math.max(risk, 1e-12)).toFixed(2);
+    if (!okSide) t += " · check stop and target sides";
+  }
+  $("t-prev").textContent = t;
+  const c = S.context[sym.replace("/", "")];
+  $("t-cond").textContent = c ? "Conditions: " + [c.trend_4h ? "4h trend " + c.trend_4h : null, c.vol ? "volatility " + c.vol : null, c.session, c.cost_pct_of_stop != null ? "costs ~" + c.cost_pct_of_stop + "% of stop" : null].filter(Boolean).join(" · ") : "";
+}
+
+const STATUS_COL = {pending: "var(--ac)", executed: "var(--ok)", rejected: "var(--mu)", expired: "var(--mu)", invalidated: "var(--bad)", rejected_by_risk: "var(--bad)", failed: "var(--bad)"};
+
+function renderProps() {
+  const list = Object.values(S.props).sort((a, b) => b.created_ts - a.created_ts).slice(0, 8);
+  if (!list.length) { $("props").innerHTML = "None yet"; return; }
+  $("props").innerHTML = list.map(p => {
+    const left = p.expires_ts - Date.now() / 1000;
+    let why = null;
+    if (!deskFresh()) why = "Desk offline"; else if (mode() !== "PAPER") why = "Mode is " + mode(); else if (killed()) why = "Kill switch is ON"; else if (left <= 0) why = "Expired";
+    const dd = dp(p.symbol);
+    let h = '<div class="prop"><div class="row"><b>' + (p.side === 1 ? "BUY " : "SELL ") + esc(p.symbol) + " · " + p.units + ' units</b><span class="pill" style="color:' + (STATUS_COL[p.status] || "var(--mu)") + '">' + esc(p.status.replace(/_/g, " ")) + "</span></div>" + (p.auto ? '<div class="pill" style="display:inline-block;margin:2px 0">AUTO (paper)</div>' : "") +
+      '<div class="mu">Entry ~' + Number(p.entry).toFixed(dd) + " · stop " + Number(p.stop).toFixed(dd) + " · target " + Number(p.tp).toFixed(dd) + "</div>" +
+      '<div class="mu">Risk $' + p.risk_usd + " · reward:risk " + p.rr + " · est. spread " + p.spread_pips_est + " pips · " + esc(p.strategy) + " · regime " + esc(p.regime) + "</div>" +
+      '<div class="mu">Confidence: ' + esc(p.confidence) + " (calibration: " + esc(p.calibration) + ") · expected value: " + esc(p.net_ev) + "</div>";
+    h += "<ul>" + (p.reasons_for || []).map(r => '<li class="ok">' + esc(r) + "</li>").join("") + (p.reasons_against || []).map(r => '<li class="bad">' + esc(r) + "</li>").join("") + "</ul>";
+    if (p.invalid_reason) h += '<div class="bad" style="font-size:13px">' + esc(p.invalid_reason) + "</div>";
+    if (p.note) h += '<div class="mu">Note: ' + esc(p.note) + "</div>";
+    if (p.status === "pending") {
+      h += '<div class="mu">' + (left > 0 ? "Expires in " + Math.floor(left / 60) + "m " + Math.floor(left % 60) + "s" : "Expired") + "</div>";
+      h += '<div class="seg" style="margin-top:6px"><button class="btn good" data-act="approve" data-id="' + esc(p.id) + '" data-hash="' + esc(p.hash) + '"' + (why ? " disabled" : "") + '>APPROVE</button>' +
+           '<button class="btn" data-act="reject" data-id="' + esc(p.id) + '">REJECT</button></div>';
+      if (why) h += '<div class="warn" style="font-size:12px;margin-top:4px">Approve unavailable: ' + esc(why) + "</div>";
+    }
+    return h + "</div>";
+  }).join("");
+}
+
+function renderPositions() {
+  const list = Object.values(S.poss);
+  if (!list.length) { $("poss").innerHTML = "None"; return; }
+  $("poss").innerHTML = list.map(p => {
+    const dd = dp(p.symbol);
+    return '<div class="prop"><div class="row"><b>' + (p.side === 1 ? "BUY " : "SELL ") + esc(p.symbol) + " · " + p.units + ' units</b><span class="' + cls(p.unrealized || 0) + '">' + money(p.unrealized || 0) + "</span></div>" +
+      '<div class="mu">Entry ' + Number(p.entry).toFixed(dd) + " · stop " + Number(p.stop).toFixed(dd) + " · target " + Number(p.tp).toFixed(dd) + " · risk $" + p.risk_usd + "</div>" +
+      (p.price_stale ? '<div class="warn" style="font-size:12px">Price is stale: value not updating</div>' : "") +
+      '<button class="btn" style="margin-top:6px" data-act="close" data-id="' + esc(p.id) + '">Close position</button></div>';
+  }).join("");
+}
+
+function renderStats() {
+  const list = Object.values(S.trades).sort((a, b) => b.closed_ts - a.closed_ts);
+  if (!list.length) { $("stats").textContent = "No closed trades yet"; $("trows").innerHTML = ""; return; }
+  const wins = list.filter(t => t.pnl_usd > 0), net = list.reduce((s, t) => s + t.pnl_usd, 0);
+  const gw = wins.reduce((s, t) => s + t.pnl_usd, 0), gl = -list.filter(t => t.pnl_usd < 0).reduce((s, t) => s + t.pnl_usd, 0);
+  $("stats").innerHTML = list.length + " trades · win rate " + Math.round(wins.length / list.length * 100) + "% · net <span class=\"" + cls(net) + "\">" + money(net) + "</span> · avg " +
+    (list.reduce((s, t) => s + t.r, 0) / list.length).toFixed(2) + "R · profit factor " + (gl > 0 ? (gw / gl).toFixed(2) : "–") + (list.length < 100 ? " · too few trades to judge" : "");
+  const by = {};
+  list.forEach(t => { const k = t.strategy || "manual"; (by[k] = by[k] || []).push(t); });
+  $("stats").innerHTML += "<ul>" + Object.entries(by).map(([k, v]) => "<li>" + esc(k) + ": " + v.length + " trades · net " + money(v.reduce((a, t) => a + t.pnl_usd, 0)) + " · avg " + (v.reduce((a, t) => a + t.r, 0) / v.length).toFixed(2) + "R</li>").join("") + "</ul>" +
+    '<div class="mu">Benchmark: random entries with the same stops lose roughly the trading costs on every trade. A reason only means something if it beats that over 100+ trades.</div>';
+  $("trows").innerHTML = list.slice(0, 15).map(t => `<tr><td>${esc(when(t.closed_ts))}</td><td>${esc(t.symbol)}</td><td class="${cls(t.pnl_usd)}">${t.pnl_usd.toFixed(2)}</td><td>${t.r}</td><td>${esc(t.reason)}</td></tr>`).join("");
+}
+
+function jtxt(j) {
+  return [j.symbol, j.side === 1 ? "BUY" : j.side === -1 ? "SELL" : "", j.price, j.units ? j.units + " units" : "", j.reason,
+          Array.isArray(j.reasons) ? j.reasons.join("; ") : "", j.pnl != null ? "P&L $" + j.pnl : "", j.error, j.mode,
+          j.filled ? "filled " + j.filled + "/" + j.requested : ""].filter(Boolean).join(" · ");
+}
+function renderJournal() {
+  const list = Object.entries(S.journal).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 25).map(e => e[1]);
+  $("journal").innerHTML = list.length ? list.map(j => '<div style="padding:4px 0;border-bottom:1px solid var(--bd);font-size:13px"><span class="mu">' + esc(when(j.ts)) + "</span> <b>" + esc(j.type) + "</b> " + esc(jtxt(j)) + "</div>").join("") : "Empty";
+}
+
+function renderContext() {
+  const rows = Object.values(S.context);
+  if (!rows.length) { $("ctx").textContent = "Updates once an hour. Nothing yet."; return; }
+  $("ctx").innerHTML = rows.map(c => {
+    const ageH = (Date.now() / 1000 - c.updated_ts) / 3600;
+    const bits = [c.trend_4h ? "4h trend " + c.trend_4h : null, c.regime ? "regime " + c.regime : null, c.vol ? "volatility " + c.vol : null, c.session].filter(Boolean).join(" · ");
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><b style="color:var(--tx)">' + esc(c.symbol) + "</b> " + esc(bits) +
+      (ageH > 2 ? ' <span class="warn">(' + ageH.toFixed(1) + "h old)</span>" : "") +
+      "<ul>" + (c.hints || []).map(h => "<li>" + esc(h) + "</li>").join("") + "</ul></div>";
+  }).join("");
+}
+
+function render() { renderContext(); renderTop(); renderAccount(); renderMarket(); renderProps(); renderPositions(); renderStats(); renderJournal(); }
+
+// ---------- listeners ----------
+function watch(path, key, q) {
+  onValue(q || ref(db, path), s => { S[key] = s.val() || (key === "desk" ? null : {}); render(); },
+          () => { $("banner").className = "banner b-kill"; $("banner").textContent = "No access. Only the owner account can use this page."; });
+}
+function listen() {
+  watch("trader/desk/status", "desk");
+  watch("trader/control", "ctrl");
+  watch("trader/data/status", "data");
+  watch("trader/data/context", "context");
+  watch(null, "props", query(ref(db, "trader/proposals"), orderByKey(), limitToLast(15)));
+  watch("trader/paper/positions", "poss");
+  watch(null, "trades", query(ref(db, "trader/paper/trades"), orderByKey(), limitToLast(60)));
+  watch(null, "journal", query(ref(db, "trader/journal"), orderByKey(), limitToLast(30)));
+  onValue(ref(db, "trader/signal"), s => { const g = s.val(); if (!g) return;
+    $("btc-sym").textContent = g.symbol + " · next " + g.horizon + " bars"; $("btc-prob").textContent = (g.prob * 100).toFixed(1) + "%";
+    $("btc-decision").textContent = g.decision; $("btc-price").textContent = Number(g.price).toLocaleString(); });
+  onValue(ref(db, "trader/status"), s => { const t = s.val(); if (t) $("btc-upd").textContent = "updated " + Math.round((Date.now() / 1000 - t.updated_ts) / 60) + " min ago"; });
+  onValue(ref(db, "trader/position"), s => { const p = s.val();
+    $("btc-pos").textContent = p ? p.symbol + " long · entry " + Number(p.entry_price).toFixed(2) + " · stop " + Number(p.stop).toFixed(2) : "No open position"; });
+  setInterval(render, 5000);
+}
+
+// ---------- user actions ----------
+$("kill").onclick = () => {
+  if (killed()) { if (prompt("Type RESUME to allow new orders again") === "RESUME") send("unkill", {confirm: "RESUME"}); }
+  else if (confirm("Stop all NEW orders immediately? Open positions stay visible and can be closed.")) send("kill");
+};
+$("m-obs").onclick = () => send("set_mode", {mode: "OBSERVATION"});
+$("m-paper").onclick = () => { if (confirm("Switch to PAPER mode? Approved proposals will be executed with simulated money.")) send("set_mode", {mode: "PAPER"}); };
+$("t-buy").onclick = () => { S.side = 1; $("t-buy").className = "btn on"; $("t-sell").className = "btn"; preview(); };
+$("t-sell").onclick = () => { S.side = -1; $("t-sell").className = "btn on"; $("t-buy").className = "btn"; preview(); };
+["t-sym", "t-stop", "t-tp"].forEach(id => $(id).addEventListener("input", preview));
+$("t-go").onclick = () => {
+  const sraw = $("t-stop").value.trim(), traw = $("t-tp").value.trim();
+  if (!$("t-sym").value) return toast("Choose a pair.");
+  if ((sraw && !traw) || (!sraw && traw)) return toast("Fill both stop and target, or leave both empty for automatic levels.");
+  const body = {instrument: $("t-sym").value, direction: S.side === 1 ? "buy" : "sell", note: $("t-note").value, strategy: $("t-why").value};
+  if (sraw) {
+    const stop = parseFloat(sraw.replace(",", ".")), tp = parseFloat(traw.replace(",", "."));
+    if (!(stop > 0) || !(tp > 0)) return toast("Stop and target must be prices.");
+    body.stop = stop; body.tp = tp;
+  }
+  send("create_proposal", body);
+};
+$("t-auto").onclick = () => {
+  if (!S.desk || !S.desk.sources) return toast("No strategy is installed yet, so there is nothing to run.");
+  const on = !(S.ctrl && S.ctrl.auto_paper);
+  if (confirm((on ? "Turn ON" : "Turn OFF") + " auto-paper? Simulated money only.")) send("set_auto", {enabled: on});
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button[data-act]");
+  if (!b || b.disabled) return;
+  const id = b.dataset.id, p = S.props[id], pos = S.poss[id];
+  if (b.dataset.act === "approve" && p && confirm("Approve " + (p.side === 1 ? "BUY " : "SELL ") + p.units + " " + p.symbol + "?\nRisk $" + p.risk_usd + ". Paper money only.")) send("approve", {proposal_id: id, hash: b.dataset.hash});
+  if (b.dataset.act === "reject") send("reject", {proposal_id: id});
+  if (b.dataset.act === "close" && pos && confirm("Close " + pos.symbol + " now at market (paper)?")) send("close", {position_id: id});
+});
+$("logout").onclick = e => { e.preventDefault(); auth && signOut(auth); };
+
+let started = false;
+if (auth) onAuthStateChanged(auth, user => {
+  if (!user) {
+    $("gate-title").textContent = "Sign in required";
+    $("gate-msg").textContent = "Log in on the main site first, then come back to this page.";
+    $("gate").style.display = "block"; $("app").style.display = "none"; return;
+  }
+  me = user;
+  $("gate").style.display = "none"; $("app").style.display = "block";
+  $("uid").textContent = user.uid;
+  if (!started) { started = true; listen(); }
+});
+</script>
+</body>
+</html>
