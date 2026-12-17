@@ -59,6 +59,10 @@ ul{margin:4px 0 4px 18px;padding:0;font-size:13px}details summary{cursor:pointer
 <div class="card"><h2>Market data</h2><div id="mdata" class="mu">No data yet</div>
   <div class="mu" id="mdata-foot" style="margin-top:8px"></div></div>
 
+<div class="card"><h2>Market context</h2>
+  <div class="mu" style="margin-bottom:6px">Descriptive only. This is not advice to buy or sell.</div>
+  <div id="ctx" class="mu">Updates once an hour</div></div>
+
 <div class="card"><h2>New trade ticket</h2>
   <select id="t-sym"></select>
   <div class="seg" style="margin:6px 0"><button class="btn on" id="t-buy">BUY</button><button class="btn" id="t-sell">SELL</button></div>
@@ -66,8 +70,11 @@ ul{margin:4px 0 4px 18px;padding:0;font-size:13px}details summary{cursor:pointer
   <details style="margin:6px 0"><summary class="mu" style="font-weight:400">Set my own stop and target (optional)</summary>
     <input id="t-stop" inputmode="decimal" placeholder="Stop-loss price">
     <input id="t-tp" inputmode="decimal" placeholder="Take-profit price"></details>
+  <select id="t-why"><option value="Hunch">Why this trade? Hunch</option><option value="Trend">Trend</option><option value="Breakout">Breakout</option>
+    <option value="Reversal">Reversal</option><option value="News">News</option><option value="Test">Test / learning</option></select>
   <input id="t-note" placeholder="Note (optional)" maxlength="100">
-  <div class="mu" id="t-prev" style="margin:4px 0 8px"></div>
+  <div class="mu" id="t-prev" style="margin:4px 0 4px"></div>
+  <div class="mu" id="t-cond" style="margin:0 0 8px"></div>
   <button class="btn pri" id="t-go" style="width:100%">Create proposal</button>
   <div class="mu" style="margin-top:6px">Creating a proposal places no order. It must pass the risk manager, then you approve it separately.</div>
 </div>
@@ -122,7 +129,7 @@ try {
   $("gate-msg").textContent = "Open this page from your website address (…/trader/). A downloaded file or preview can’t use your login.";
 }
 
-const S = {desk: null, ctrl: {}, data: {}, props: {}, poss: {}, trades: {}, journal: {}, side: 1};
+const S = {desk: null, ctrl: {}, data: {}, context: {}, props: {}, poss: {}, trades: {}, journal: {}, side: 1};
 
 // ---------- commands (the desk validates everything again on the server) ----------
 function send(type, extra = {}) {
@@ -131,7 +138,13 @@ function send(type, extra = {}) {
     .then(() => toast("Sent. The desk acts on it within about a minute."))
     .catch(() => toast("Could not send. Check your login and Firebase rules."));
 }
-
+  // ---------- commands (the desk validates everything again on the server) ----------
+function send(type, extra = {}) {
+  if (!db || !me) return;
+  push(ref(db, "trader/inbox"), {uid: me.uid, type, ts: Date.now(), ...extra})
+    .then(() => toast("Sent. The desk acts on it within about a minute."))
+    .catch(() => toast("Could not send. Check your login and Firebase rules."));
+}
 // ---------- rendering ----------
 const deskFresh = () => S.desk && (Date.now() / 1000 - S.desk.updated_ts) <= 180;
 const mode = () => (S.ctrl && S.ctrl.mode) || "OBSERVATION";
@@ -199,6 +212,8 @@ function preview() {
     if (!okSide) t += " · check stop and target sides";
   }
   $("t-prev").textContent = t;
+  const c = S.context[sym.replace("/", "")];
+  $("t-cond").textContent = c ? "Conditions: " + [c.trend_4h ? "4h trend " + c.trend_4h : null, c.vol ? "volatility " + c.vol : null, c.session, c.cost_pct_of_stop != null ? "costs ~" + c.cost_pct_of_stop + "% of stop" : null].filter(Boolean).join(" · ") : "";
 }
 
 const STATUS_COL = {pending: "var(--ac)", executed: "var(--ok)", rejected: "var(--mu)", expired: "var(--mu)", invalidated: "var(--bad)", rejected_by_risk: "var(--bad)", failed: "var(--bad)"};
@@ -247,6 +262,10 @@ function renderStats() {
   const gw = wins.reduce((s, t) => s + t.pnl_usd, 0), gl = -list.filter(t => t.pnl_usd < 0).reduce((s, t) => s + t.pnl_usd, 0);
   $("stats").innerHTML = list.length + " trades · win rate " + Math.round(wins.length / list.length * 100) + "% · net <span class=\"" + cls(net) + "\">" + money(net) + "</span> · avg " +
     (list.reduce((s, t) => s + t.r, 0) / list.length).toFixed(2) + "R · profit factor " + (gl > 0 ? (gw / gl).toFixed(2) : "–") + (list.length < 100 ? " · too few trades to judge" : "");
+  const by = {};
+  list.forEach(t => { const k = t.strategy || "manual"; (by[k] = by[k] || []).push(t); });
+  $("stats").innerHTML += "<ul>" + Object.entries(by).map(([k, v]) => "<li>" + esc(k) + ": " + v.length + " trades · net " + money(v.reduce((a, t) => a + t.pnl_usd, 0)) + " · avg " + (v.reduce((a, t) => a + t.r, 0) / v.length).toFixed(2) + "R</li>").join("") + "</ul>" +
+    '<div class="mu">Benchmark: random entries with the same stops lose roughly the trading costs on every trade. A reason only means something if it beats that over 100+ trades.</div>';
   $("trows").innerHTML = list.slice(0, 15).map(t => `<tr><td>${esc(when(t.closed_ts))}</td><td>${esc(t.symbol)}</td><td class="${cls(t.pnl_usd)}">${t.pnl_usd.toFixed(2)}</td><td>${t.r}</td><td>${esc(t.reason)}</td></tr>`).join("");
 }
 
@@ -260,7 +279,19 @@ function renderJournal() {
   $("journal").innerHTML = list.length ? list.map(j => '<div style="padding:4px 0;border-bottom:1px solid var(--bd);font-size:13px"><span class="mu">' + esc(when(j.ts)) + "</span> <b>" + esc(j.type) + "</b> " + esc(jtxt(j)) + "</div>").join("") : "Empty";
 }
 
-function render() { renderTop(); renderAccount(); renderMarket(); renderProps(); renderPositions(); renderStats(); renderJournal(); }
+function renderContext() {
+  const rows = Object.values(S.context);
+  if (!rows.length) { $("ctx").textContent = "Updates once an hour. Nothing yet."; return; }
+  $("ctx").innerHTML = rows.map(c => {
+    const ageH = (Date.now() / 1000 - c.updated_ts) / 3600;
+    const bits = [c.trend_4h ? "4h trend " + c.trend_4h : null, c.regime ? "regime " + c.regime : null, c.vol ? "volatility " + c.vol : null, c.session].filter(Boolean).join(" · ");
+    return '<div style="padding:8px 0;border-bottom:1px solid var(--bd)"><b style="color:var(--tx)">' + esc(c.symbol) + "</b> " + esc(bits) +
+      (ageH > 2 ? ' <span class="warn">(' + ageH.toFixed(1) + "h old)</span>" : "") +
+      "<ul>" + (c.hints || []).map(h => "<li>" + esc(h) + "</li>").join("") + "</ul></div>";
+  }).join("");
+}
+
+function render() { renderContext(); renderTop(); renderAccount(); renderMarket(); renderProps(); renderPositions(); renderStats(); renderJournal(); }
 
 // ---------- listeners ----------
 function watch(path, key, q) {
@@ -271,6 +302,7 @@ function listen() {
   watch("trader/desk/status", "desk");
   watch("trader/control", "ctrl");
   watch("trader/data/status", "data");
+  watch("trader/data/context", "context");
   watch(null, "props", query(ref(db, "trader/proposals"), orderByKey(), limitToLast(15)));
   watch("trader/paper/positions", "poss");
   watch(null, "trades", query(ref(db, "trader/paper/trades"), orderByKey(), limitToLast(60)));
@@ -298,7 +330,7 @@ $("t-go").onclick = () => {
   const sraw = $("t-stop").value.trim(), traw = $("t-tp").value.trim();
   if (!$("t-sym").value) return toast("Choose a pair.");
   if ((sraw && !traw) || (!sraw && traw)) return toast("Fill both stop and target, or leave both empty for automatic levels.");
-  const body = {instrument: $("t-sym").value, direction: S.side === 1 ? "buy" : "sell", note: $("t-note").value};
+  const body = {instrument: $("t-sym").value, direction: S.side === 1 ? "buy" : "sell", note: $("t-note").value, strategy: $("t-why").value};
   if (sraw) {
     const stop = parseFloat(sraw.replace(",", ".")), tp = parseFloat(traw.replace(",", "."));
     if (!(stop > 0) || !(tp > 0)) return toast("Stop and target must be prices.");
