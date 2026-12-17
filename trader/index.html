@@ -138,7 +138,8 @@ function send(type, extra = {}) {
     .then(() => toast("Sent. The desk acts on it within about a minute."))
     .catch(() => toast("Could not send. Check your login and Firebase rules."));
 }
-  // ---------- commands (the desk validates everything again on the server) ----------
+  
+// ---------- commands (the desk validates everything again on the server) ----------
 function send(type, extra = {}) {
   if (!db || !me) return;
   push(ref(db, "trader/inbox"), {uid: me.uid, type, ts: Date.now(), ...extra})
